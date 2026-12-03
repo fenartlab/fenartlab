@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kitap ISBN Tarayıcı</title>
+<style>
+  :root{--bg:#f4f7f6;--card:#fff;--ink:#16302b;--mut:#5d7770;--acc:#0f766e;--acc2:#0b5a54;--bad:#b42318;--ok:#067647;--line:#dbe5e2}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:12px;max-width:640px;margin:0 auto}
+  h1{font-size:20px;margin:4px 0 2px}
+  .sub{color:var(--mut);font-size:13px;margin:0 0 12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+  button{font:inherit;border:0;border-radius:10px;padding:11px 14px;background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
+  button:active{background:var(--acc2)}
+  button.sec{background:#e6efed;color:var(--ink)}
+  button.danger{background:#fde8e6;color:var(--bad)}
+  button:disabled{opacity:.5}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .row>*{flex:1 1 auto}
+  input[type=text],input[type=number]{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+  label{font-size:12px;color:var(--mut);display:block;margin:0 0 3px}
+  #camBox{position:relative;border-radius:12px;overflow:hidden;background:#000;margin-top:10px}
+  video{width:100%;display:block;max-height:46vh;object-fit:cover}
+  #aim{position:absolute;left:10%;right:10%;top:38%;height:24%;border:2px solid #5eead4;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
+  #flash{position:absolute;inset:0;background:#34d399;opacity:0;transition:opacity .25s;pointer-events:none}
+  #status{margin-top:10px;padding:9px 11px;border-radius:10px;font-size:14px;background:#eef3f2;min-height:38px}
+  #status.ok{background:#dcfae6;color:var(--ok)} #status.err{background:#fee4e2;color:var(--bad)}
+  .stat{display:flex;gap:14px;font-size:14px;color:var(--mut);margin-bottom:8px}
+  .stat b{color:var(--ink);font-size:18px}
+  .item{border-top:1px solid var(--line);padding:10px 0}
+  .item:first-child{border-top:0}
+  .isbn{font-variant-numeric:tabular-nums;font-weight:700;letter-spacing:.3px}
+  .meta{font-size:12px;color:var(--mut)}
+  .ctl{display:flex;gap:6px;align-items:center;margin-top:6px}
+  .ctl input{flex:1}
+  .qty{display:flex;align-items:center;gap:4px}
+  .qty button{padding:6px 11px;background:#e6efed;color:var(--ink)}
+  .qty span{min-width:24px;text-align:center;font-weight:700}
+  .new{animation:pop .9s}
+  @keyframes pop{from{background:#dcfae6}to{background:transparent}}
+  textarea{width:100%;height:120px;font:12px monospace;margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px}
+  .empty{color:var(--mut);text-align:center;padding:18px 0;font-size:14px}
+  small.note{display:block;color:var(--mut);margin-top:8px;font-size:12px;line-height:1.4}
+</style>
+</head>
+<body>
+<h1>📚 Kitap ISBN Tarayıcı</h1>
+<p class="sub">Barkodu okut, ISBN listesi oluşsun, Excel olarak indir.</p>
+
+<div class="card">
+  <label for="shelf">Raf / Bölüm / Sınıf (yeni okutulan kitaplara yazılır)</label>
+  <input type="text" id="shelf" placeholder="Örn: A-3 rafı, Roman bölümü">
+  <div class="row" style="margin-top:10px">
+    <button id="btnCam">📷 Kamerayı Aç</button>
+    <button class="sec" id="btnPhoto">🖼️ Fotoğrafla Tara</button>
+  </div>
+  <input type="file" id="file" accept="image/*" capture="environment" multiple hidden>
+  <div id="camBox" hidden>
+    <video id="video" playsinline muted></video>
+    <div id="aim"></div><div id="flash"></div>
+  </div>
+  <div id="status">Hazır. Kitabın arka kapağındaki barkodu okutun.</div>
+  <div class="row" style="margin-top:10px">
+    <input type="text" id="manual" inputmode="numeric" placeholder="ISBN'yi elle yaz / barkod okuyucu" style="flex:3">
+    <button class="sec" id="btnAdd" style="flex:1">Ekle</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="stat"><div><b id="cTitles">0</b> çeşit</div><div><b id="cTotal">0</b> adet</div></div>
+  <div id="list"></div>
+  <div class="row" style="margin-top:12px">
+    <button id="btnXlsx">⬇️ Excel (.xlsx)</button>
+    <button class="sec" id="btnCsv">CSV</button>
+    <button class="sec" id="btnCopy">Kopyala</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="sec" id="btnLookup">🔎 Kitap adlarını getir</button>
+    <button class="danger" id="btnClear">Listeyi temizle</button>
+  </div>
+  <textarea id="tsv" hidden readonly></textarea>
+  <small class="note">Aynı barkodu tekrar okutursanız adet artar. Kitap adı için internet gerekir (Google Books); boş kalanları elle yazabilirsiniz. Liste bu telefonda otomatik saklanır.</small>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var items=[]; var KEY='isbn-tarayici-v1';
+  try{items=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){items=[]}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}}
+
+  /* ---------- ISBN ---------- */
+  function clean(s){return String(s).replace(/[^0-9Xx]/g,'').toUpperCase()}
+  function ok10(s){if(!/^\d{9}[\dX]$/.test(s))return false;var t=0;for(var i=0;i<10;i++){t+=(s[i]==='X'?10:+s[i])*(10-i)}return t%11===0}
+  function ok13(s){if(!/^\d{13}$/.test(s))return false;var t=0;for(var i=0;i<12;i++)t+=+s[i]*(i%2?3:1);return (10-t%10)%10===+s[12]}
+  function to13(s){var b='978'+s.slice(0,9),t=0;for(var i=0;i<12;i++)t+=+b[i]*(i%2?3:1);return b+((10-t%10)%10)}
+  function to10(s){if(s.indexOf('978')!==0)return '';var b=s.slice(3,12),t=0;for(var i=0;i<9;i++)t+=+b[i]*(10-i);var c=(11-t%11)%11;return b+(c===10?'X':c)}
+  function normalize(raw){var s=clean(raw);if(ok13(s)&&/^97[89]/.test(s))return s;if(ok10(s))return to13(s);return null}
+
+  /* ---------- geri bildirim ---------- */
+  var actx=null;
+  function beep(good){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var o=actx.createOscillator(),g=actx.createGain();o.frequency.value=good?880:220;g.gain.value=.08;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+(good?.12:.25))}catch(e){}
+    try{navigator.vibrate&&navigator.vibrate(good?60:[80,60,80])}catch(e){}}
+  function status(t,cls){var s=$('status');s.textContent=t;s.className=cls||''}
+  function flash(){var f=$('flash');f.style.opacity=.55;setTimeout(function(){f.style.opacity=0},180)}
+
+  /* ---------- ekleme ---------- */
+  var lastCode='',lastTime=0;
+  function handle(raw,live){
+    var isbn=normalize(raw);
+    if(!isbn){ if(!live||Date.now()-lastTime>2000){status('ISBN değil: '+raw,'err');beep(false);lastTime=Date.now();lastCode=raw} return false }
+    var now=Date.now();
+    if(live&&isbn===lastCode&&now-lastTime<3000)return false;
+    lastCode=isbn;lastTime=now;
+    var ex=items.find(function(x){return x.isbn===isbn});
+    if(ex){ex.qty++;status('Zaten vardı, adet: '+ex.qty+' → '+isbn,'ok')}
+    else{items.unshift({isbn:isbn,isbn10:to10(isbn),title:'',author:'',qty:1,shelf:$('shelf').value.trim(),time:new Date().toISOString(),fresh:1});status('Eklendi: '+isbn,'ok')}
+    beep(true);flash();save();render();return true;
+  }
+
+  /* ---------- liste ---------- */
+  function render(){
+    var L=$('list');L.innerHTML='';
+    $('cTitles').textContent=items.length;
+    $('cTotal').textContent=items.reduce(function(a,x){return a+x.qty},0);
+    if(!items.length){L.innerHTML='<div class="empty">Henüz kitap yok.</div>';return}
+    items.forEach(function(x,i){
+      var d=document.createElement('div');d.className='item'+(x.fresh?' new':'');x.fresh=0;
+      d.innerHTML='<div class="isbn"></div><div class="meta"></div>'+
+        '<div class="ctl"><input type="text" placeholder="Kitap adı" data-f="title"><div class="qty"><button data-a="-">−</button><span></span><button data-a="+">+</button></div><button class="danger" data-a="x">✕</button></div>';
+      d.querySelector('.isbn').textContent=(items.length-i)+'. '+x.isbn;
+      d.querySelector('.meta').textContent=[x.author,x.shelf].filter(Boolean).join(' · ');
+      var inp=d.querySelector('input');inp.value=x.title;
+      inp.oninput=function(){x.title=inp.value;save()};
+      d.querySelector('.qty span').textContent=x.qty;
+      d.querySelector('.qty').onclick=function(e){var a=e.target.getAttribute('data-a');if(a==='+')x.qty++;else if(a==='-')x.qty=Math.max(1,x.qty-1);else return;save();render()};
+      d.querySelector('[data-a="x"]').onclick=function(){items.splice(i,1);save();render()};
+      L.appendChild(d);
+    });
+  }
+
+  /* ---------- kamera ---------- */
+  var reader=null;
+  function hints(){var h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);return h}
+  function stopCam(){try{reader&&reader.reset()}catch(e){}reader=null;$('camBox').hidden=true;$('btnCam').textContent='📷 Kamerayı Aç'}
+  $('btnCam').onclick=async function(){
+    if(reader){stopCam();status('Kamera kapatıldı.');return}
+    if(!window.ZXing){status('Tarama kütüphanesi yüklenemedi (internet bağlantısını kontrol edin). Elle giriş çalışır.','err');return}
+    try{
+      reader=new ZXing.BrowserMultiFormatReader(hints(),250);
+      $('camBox').hidden=false;$('btnCam').textContent='⏹ Kamerayı Kapat';
+      status('Barkodu çerçeveye getirin…');
+      await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}},$('video'),function(res){if(res)handle(res.getText(),true)});
+    }catch(e){
+      stopCam();
+      status('Kamera açılamadı. İzin verin ya da sayfayı https:// adresinden açın. Şimdilik "Fotoğrafla Tara" veya elle girişi kullanabilirsiniz.','err');
+    }
+  };
+
+  /* ---------- fotoğraftan ---------- */
+  $('btnPhoto').onclick=function(){$('file').click()};
+  $('file').onchange=async function(e){
+    var files=Array.prototype.slice.call(e.target.files||[]);e.target.value='';
+    if(!window.ZXing){status('Tarama kütüphanesi yüklenemedi.','err');return}
+    var okN=0;
+    for(var k=0;k<files.length;k++){
+      var url=URL.createObjectURL(files[k]);
+      try{var r=new ZXing.BrowserMultiFormatReader(hints());var res=await r.decodeFromImageUrl(url);if(handle(res.getText(),false))okN++}
+      catch(err){status('Barkod bulunamadı. Yaklaşıp netleyerek tekrar çekin.','err');beep(false)}
+      finally{URL.revokeObjectURL(url)}
+    }
+  };
+
+  /* ---------- elle ---------- */
+  function manual(){var v=$('manual').value;if(!v.trim())return;if(handle(v,false))$('manual').value=''}
+  $('btnAdd').onclick=manual;
+  $('manual').onkeydown=function(e){if(e.key==='Enter')manual()};
+
+  /* ---------- kitap adı ---------- */
+  $('btnLookup').onclick=async function(){
+    var todo=items.filter(function(x){return !x.title});
+    if(!todo.length){status('Adı boş kitap yok.');return}
+    var btn=$('btnLookup');btn.disabled=true;var got=0,n=0;
+    for(var i=0;i<todo.length;i++){
+      status('Aranıyor… '+(++n)+'/'+todo.length);
+      try{
+        var r=await fetch('https://www.googleapis.com/books/v1/volumes?q=isbn:'+todo[i].isbn+'&maxResults=1');
+        var j=await r.json();
+        if(j.items&&j.items[0]){var v=j.items[0].volumeInfo;todo[i].title=v.title+(v.subtitle?': '+v.subtitle:'');todo[i].author=(v.authors||[]).join(', ');got++}
+      }catch(e){status('İnternete ulaşılamadı; kitap adlarını elle yazabilirsiniz.','err');btn.disabled=false;save();render();return}
+    }
+    btn.disabled=false;save();render();status(got+' / '+todo.length+' kitabın adı bulundu. Bulunamayanları elle yazın.','ok');
+  };
+
+  /* ---------- dışa aktarma ---------- */
+  var HEAD=['Sıra','ISBN-13','ISBN-10','Kitap Adı','Yazar','Adet','Raf/Bölüm','Okutma Zamanı'];
+  function rows(){return items.slice().reverse().map(function(x,i){return [i+1,x.isbn,x.isbn10,x.title,x.author,x.qty,x.shelf,new Date(x.time).toLocaleString('tr-TR')]})}
+  function stamp(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+  function need(){if(!items.length){status('Önce kitap okutun.','err');return false}return true}
+  function dl(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(a.href)},1500)}
+  async function save(blob,name){
+    var d=null;try{d=window.claude&&await window.claude.use('downloads')}catch(e){}
+    if(d){await d.save({filename:name,data:blob});return}
+    dl(blob,name);
+  }
+  $('btnXlsx').onclick=async function(){
+    if(!need())return;
+    if(!window.XLSX){status('Excel kütüphanesi yüklenemedi; CSV veya Kopyala kullanın.','err');return}
+    try{
+      var ws=XLSX.utils.aoa_to_sheet([HEAD].concat(rows()));
+      ws['!cols']=[{wch:5},{wch:15},{wch:12},{wch:40},{wch:25},{wch:6},{wch:16},{wch:18}];
+      var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Kitaplar');
+      var arr=XLSX.write(wb,{type:'array',bookType:'xlsx'});
+      await save(new Blob([arr],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'kitap-listesi-'+stamp()+'.xlsx');
+      status('Excel dosyası hazırlandı. İndirilenler klasörüne bakın. İnmediyse "Kopyala" ile Excel\'e yapıştırın.','ok');
+    }catch(e){status('İndirme engellendi. "Kopyala" ile Excel\'e yapıştırabilirsiniz.','err')}
+  };
+  function esc(v){v=String(v==null?'':v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+  $('btnCsv').onclick=async function(){
+    if(!need())return;
+    var t=[HEAD].concat(rows()).map(function(r){return r.map(function(c,i){return (i===1||i===2)&&c?'="'+c+'"':esc(c)}).join(';')}).join('\r\n');
+    try{await save(new Blob(['﻿'+t],{type:'text/csv;charset=utf-8'}),'kitap-listesi-'+stamp()+'.csv');status('CSV hazırlandı.','ok')}catch(e){status('İndirme engellendi; "Kopyala"yı kullanın.','err')}
+  };
+  $('btnCopy').onclick=async function(){
+    if(!need())return;
+    var t=[HEAD].concat(rows()).map(function(r){return r.join('\t')}).join('\n');
+    var ta=$('tsv');ta.value=t;ta.hidden=false;ta.focus();ta.select();
+    try{await navigator.clipboard.writeText(t);status('Kopyalandı. Excel/Sheets\'te bir hücreye yapıştırın.','ok')}
+    catch(e){status('Aşağıdaki metni seçip kopyalayın, Excel\'e yapıştırın.')}
+  };
+  $('btnClear').onclick=function(){
+    var b=$('btnClear');
+    if(b.dataset.sure){items=[];save();render();b.textContent='Listeyi temizle';delete b.dataset.sure;status('Liste temizlendi.');return}
+    b.dataset.sure=1;b.textContent='Emin misiniz? Tekrar dokunun';setTimeout(function(){delete b.dataset.sure;b.textContent='Listeyi temizle'},3500);
+  };
+  render();
+})();
+</script>
+</body>
+</html>
